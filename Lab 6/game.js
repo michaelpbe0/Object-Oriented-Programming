@@ -75,8 +75,8 @@ class PokerScene extends Phaser.Scene {
     this.bank = this.add.text(1144, 705, '', { fontSize: '16px', color: '#f4d58d', fontStyle: 'bold' }).setOrigin(1, 0);
     this.houseBank = this.add.text(1144, 105, '', { fontSize: '13px', color: '#a7c8bd', fontStyle: 'bold' }).setOrigin(1, 0);
     this.handLabel = this.add.text(1144, 84, '', { fontSize: '13px', color: '#a7c8bd', align: 'right' }).setOrigin(1, 0);
-    this.houseBlindBadge = this.makeBlindBadge(430, 154);
-    this.playerBlindBadge = this.makeBlindBadge(430, 524);
+    this.houseBlindBadge = this.makeBlindBadge(380, 180);
+    this.playerBlindBadge = this.makeBlindBadge(380, 550);
   }
 
   drawChipStack(graphics, x, y) {
