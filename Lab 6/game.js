@@ -65,11 +65,18 @@ class PokerScene extends Phaser.Scene {
     this.add.text(600, 126, 'THE HOUSE', { fontSize: '13px', color: '#a7c8bd', letterSpacing: 3 }).setOrigin(.5);
     this.add.text(600, 514, 'YOU', { fontSize: '13px', color: '#f4d58d', letterSpacing: 3 }).setOrigin(.5);
     this.add.text(600, 287, 'COMMUNITY CARDS', { fontSize: '11px', color: '#9ab2aa', letterSpacing: 2 }).setOrigin(.5);
-    this.status = this.add.text(600, 586, '', { fontSize: '17px', color: '#f1eee3', align: 'center', wordWrap: { width: 800 } }).setOrigin(.5);
+    this.status = this.add.text(600, 620, '', {
+      fontSize: '17px',
+      color: '#f1eee3',
+      align: 'center',
+      wordWrap: { width: 800 }
+    }).setOrigin(.5).setDepth(30);
     this.info = this.add.text(56, 705, '', { fontSize: '14px', color: '#9ca9ad' });
     this.bank = this.add.text(1144, 705, '', { fontSize: '16px', color: '#f4d58d', fontStyle: 'bold' }).setOrigin(1, 0);
     this.houseBank = this.add.text(1144, 105, '', { fontSize: '13px', color: '#a7c8bd', fontStyle: 'bold' }).setOrigin(1, 0);
     this.handLabel = this.add.text(1144, 84, '', { fontSize: '13px', color: '#a7c8bd', align: 'right' }).setOrigin(1, 0);
+    this.houseBlindBadge = this.makeBlindBadge(430, 154);
+    this.playerBlindBadge = this.makeBlindBadge(430, 524);
   }
 
   drawChipStack(graphics, x, y) {
@@ -79,6 +86,21 @@ class PokerScene extends Phaser.Scene {
       graphics.lineStyle(1, 0xf1e4bc, .9);
       graphics.strokeCircle(x, y - i * 5, 10);
     }
+  }
+
+  makeBlindBadge(x, y) {
+    const badge = this.add.container(x, y).setDepth(20);
+    const background = this.add.rectangle(0, 0, 82, 28, 0x161c20, 0.92)
+      .setStrokeStyle(2, 0xe4c96a, 1);
+    const label = this.add.text(0, 0, '', {
+      fontSize: '12px',
+      color: '#f4d58d',
+      fontStyle: 'bold',
+      align: 'center'
+    }).setOrigin(.5);
+    badge.add([background, label]);
+    badge.label = label;
+    return badge;
   }
 
   makeButton(x, y, w, h, label, callback, color = '#1e6655') {
@@ -276,6 +298,10 @@ class PokerScene extends Phaser.Scene {
     this.info.setText(`HAND ${s.hands}    •    BLINDS $${s.smallBlind} / $${s.bigBlind}    •    POT $${s.pot}`);
     this.bank.setText(`BANKROLL  $${s.bankroll}`);
     this.houseBank.setText(`HOUSE  $${s.houseBankroll}`);
+    this.houseBlindBadge.setVisible(s.street !== 'waiting');
+    this.playerBlindBadge.setVisible(s.street !== 'waiting');
+    this.houseBlindBadge.label.setText(`BB  $${s.bigBlind}`);
+    this.playerBlindBadge.label.setText(`SB  $${s.smallBlind}`);
     this.handLabel.setText(s.street === 'waiting' ? 'HEADS-UP TABLE' : s.street.toUpperCase());
     this.actionButtons.forEach(button => button.setActionVisible(this.canAct()));
     this.startButton.setActionVisible(!s.handActive && !s.gameOver);
