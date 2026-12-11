@@ -16,6 +16,7 @@ class PokerScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#101316');
     this.state = {
       bankroll: STARTING_BANKROLL,
+      houseBankroll: STARTING_BANKROLL,
       hands: 0,
       smallBlind: STARTING_SMALL_BLIND,
       bigBlind: STARTING_BIG_BLIND,
@@ -52,6 +53,12 @@ class PokerScene extends Phaser.Scene {
     g.fillStyle(0x123d35).fillEllipse(600, 367, 990, 485);
     g.lineStyle(5, 0x1e6655).strokeEllipse(600, 367, 990, 485);
     g.lineStyle(2, 0x72b8a0, .18).strokeEllipse(600, 367, 925, 430);
+    g.lineStyle(10, 0x3a251a).strokeEllipse(600, 367, 1040, 535);
+    g.lineStyle(2, 0x9b7552, .8).strokeEllipse(600, 367, 1022, 517);
+    this.drawChipStack(g, 238, 184);
+    this.drawChipStack(g, 962, 184);
+    this.drawChipStack(g, 238, 510);
+    this.drawChipStack(g, 962, 510);
     this.add.text(56, 47, 'HOUSE EDGE', { fontFamily: 'Georgia', fontSize: '30px', color: '#f4d58d', fontStyle: 'bold' });
     this.add.text(57, 82, 'TEXAS HOLD\'EM', { fontSize: '12px', color: '#8fa69f', letterSpacing: 4 });
     this.add.text(1140, 52, '♠ ♥ ♦ ♣', { fontSize: '19px', color: '#cfddd8' }).setOrigin(1, 0);
@@ -61,7 +68,17 @@ class PokerScene extends Phaser.Scene {
     this.status = this.add.text(600, 586, '', { fontSize: '17px', color: '#f1eee3', align: 'center', wordWrap: { width: 800 } }).setOrigin(.5);
     this.info = this.add.text(56, 705, '', { fontSize: '14px', color: '#9ca9ad' });
     this.bank = this.add.text(1144, 705, '', { fontSize: '16px', color: '#f4d58d', fontStyle: 'bold' }).setOrigin(1, 0);
+    this.houseBank = this.add.text(1144, 105, '', { fontSize: '13px', color: '#a7c8bd', fontStyle: 'bold' }).setOrigin(1, 0);
     this.handLabel = this.add.text(1144, 84, '', { fontSize: '13px', color: '#a7c8bd', align: 'right' }).setOrigin(1, 0);
+  }
+
+  drawChipStack(graphics, x, y) {
+    for (let i = 0; i < 4; i++) {
+      graphics.fillStyle(i % 2 === 0 ? 0xe4c96a : 0x7d3c32, 1);
+      graphics.fillCircle(x, y - i * 5, 10);
+      graphics.lineStyle(1, 0xf1e4bc, .9);
+      graphics.strokeCircle(x, y - i * 5, 10);
+    }
   }
 
   makeButton(x, y, w, h, label, callback, color = '#1e6655') {
@@ -72,6 +89,10 @@ class PokerScene extends Phaser.Scene {
     bg.on('pointerout', () => bg.setFillStyle(Phaser.Display.Color.HexStringToColor(color).color));
     bg.on('pointerdown', callback);
     bg.label = text;
+    bg.setActionVisible = visible => {
+      bg.setVisible(visible);
+      text.setVisible(visible);
+    };
     return bg;
   }
 
@@ -84,7 +105,8 @@ class PokerScene extends Phaser.Scene {
   startHand() {
     if (this.state.gameOver) return;
     const ante = this.state.bigBlind + this.state.smallBlind;
-    if (this.state.bankroll < ante) { this.endGame('You cannot cover the blinds. Cash out while you are ahead.'); return; }
+    if (this.state.bankroll < ante) { this.endGame('You cannot cover the blinds. The house takes the table.'); return; }
+    if (this.state.houseBankroll < ante) { this.endGame('The house cannot cover the blinds. You win the table.'); return; }
     const deck = this.buildDeck();
     this.state.hands += 1;
     this.state.playerCards = [this.drawCard(deck), this.drawCard(deck)];
@@ -107,8 +129,18 @@ class PokerScene extends Phaser.Scene {
 
   collectBlind(who, amount) {
     if (who === 'player') { this.state.bankroll -= amount; this.state.playerCommitted += amount; }
-    else this.state.houseCommitted += amount;
+    else { this.state.houseBankroll -= amount; this.state.houseCommitted += amount; }
     this.state.pot += amount;
+  }
+
+  awardPotToPlayer() {
+    this.state.bankroll += this.state.pot;
+    this.state.pot = 0;
+  }
+
+  awardPotToHouse() {
+    this.state.houseBankroll += this.state.pot;
+    this.state.pot = 0;
   }
 
   fold() {
@@ -118,6 +150,7 @@ class PokerScene extends Phaser.Scene {
     this.state.playerTurn = false;
     this.state.result = 'You folded — the house wins the pot.';
     this.state.message = this.state.result;
+    this.awardPotToHouse();
     this.finishHand(false);
   }
 
@@ -150,17 +183,36 @@ class PokerScene extends Phaser.Scene {
     if (!this.state.handActive) return;
     const callAmount = Math.max(0, this.state.playerCommitted - this.state.houseCommitted);
     const houseStrength = evaluate([...this.state.houseCards, ...this.state.board.slice(0, this.visibleBoardCount())]);
-    if (houseStrength.score < 2 && Math.random() < .22) {
+    const shouldFold = houseStrength.score <= 1 &&
+      this.state.playerCommitted >= this.state.houseCommitted + 100 &&
+      Math.random() < .25;
+    if (shouldFold) {
       this.state.handActive = false;
       this.state.result = 'The house folded — you win the pot!';
       this.state.message = this.state.result;
-      this.state.bankroll += this.state.pot;
+      this.awardPotToPlayer();
       this.finishHand(true);
       return;
     }
-    this.state.houseCommitted += callAmount;
-    this.state.pot += callAmount;
-    this.state.message = `The house called $${callAmount}.`;
+
+    if (callAmount > this.state.houseBankroll) {
+      const allInAmount = this.state.houseBankroll;
+      this.state.houseBankroll = 0;
+      this.state.houseCommitted += allInAmount;
+      this.state.pot += allInAmount;
+      this.state.message = `The house called $${allInAmount} all-in.`;
+    } else {
+      this.state.houseBankroll -= callAmount;
+      this.state.houseCommitted += callAmount;
+      this.state.pot += callAmount;
+      this.state.message = `The house called $${callAmount}.`;
+    }
+
+    if (this.state.houseBankroll === 0) {
+      this.endGame('The house is out of money. You win the table.');
+      return;
+    }
+
     this.advanceStreet();
   }
 
@@ -183,9 +235,20 @@ class PokerScene extends Phaser.Scene {
     const player = evaluate([...this.state.playerCards, ...this.state.board]);
     const house = evaluate([...this.state.houseCards, ...this.state.board]);
     this.state.handActive = false;
-    if (player.score > house.score) { this.state.bankroll += this.state.pot; this.state.result = `You win with ${player.name}!`; }
-    else if (player.score < house.score) this.state.result = `The house wins with ${house.name}.`;
-    else { this.state.bankroll += Math.floor(this.state.pot / 2); this.state.result = `Split pot — both players have ${player.name}.`; }
+    if (player.score > house.score) {
+      this.state.result = `You win with ${player.name}!`;
+      this.awardPotToPlayer();
+    } else if (player.score < house.score) {
+      this.state.result = `The house wins with ${house.name}.`;
+      this.awardPotToHouse();
+    } else {
+      const playerShare = Math.floor(this.state.pot / 2);
+      const houseShare = this.state.pot - playerShare;
+      this.state.bankroll += playerShare;
+      this.state.houseBankroll += houseShare;
+      this.state.pot = 0;
+      this.state.result = `Split pot — both players have ${player.name}.`;
+    }
     this.state.message = this.state.result;
     this.finishHand(player.score >= house.score);
   }
@@ -195,6 +258,7 @@ class PokerScene extends Phaser.Scene {
     this.state.houseTurn = false;
     if (this.state.hands % 3 === 0) { this.state.smallBlind += 100; this.state.bigBlind += 100; this.state.message += ` Blinds rise to $${this.state.smallBlind} / $${this.state.bigBlind} next hand.`; }
     if (this.state.bankroll <= 0) this.endGame('Your bankroll is empty. The house takes the table.');
+    else if (this.state.houseBankroll <= 0) this.endGame('The house is out of money. You win the table.');
     this.refresh();
   }
 
@@ -211,11 +275,12 @@ class PokerScene extends Phaser.Scene {
     this.status.setText(s.result ? s.result : s.message);
     this.info.setText(`HAND ${s.hands}    •    BLINDS $${s.smallBlind} / $${s.bigBlind}    •    POT $${s.pot}`);
     this.bank.setText(`BANKROLL  $${s.bankroll}`);
+    this.houseBank.setText(`HOUSE  $${s.houseBankroll}`);
     this.handLabel.setText(s.street === 'waiting' ? 'HEADS-UP TABLE' : s.street.toUpperCase());
-    this.actionButtons.forEach(button => button.setVisible(this.canAct()));
-    this.startButton.setVisible(!s.handActive && !s.gameOver);
+    this.actionButtons.forEach(button => button.setActionVisible(this.canAct()));
+    this.startButton.setActionVisible(!s.handActive && !s.gameOver);
     this.startButton.label.setText(s.hands ? 'DEAL NEXT HAND' : 'DEAL NEW HAND');
-    if (s.gameOver) { this.startButton.setVisible(false); this.actionButtons.forEach(button => button.setVisible(false)); }
+    if (s.gameOver) { this.startButton.setActionVisible(false); this.actionButtons.forEach(button => button.setActionVisible(false)); }
   }
 
   clearCards() { if (this.cardObjects) this.cardObjects.forEach(obj => obj.destroy()); this.cardObjects = []; }
